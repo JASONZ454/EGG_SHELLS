@@ -11,6 +11,12 @@ def about():
 if __name__ == "__main__":
     app.run(debug=True)
 
+@app.route("/Support")
+def about():
+    return render_template("Support.html")
+if __name__ == "__main__":
+    app.run(debug=True)
+
 
 
 
