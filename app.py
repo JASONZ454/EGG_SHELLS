@@ -164,6 +164,222 @@
         /* Error and success states */
         .error { color: #ff6b6b; padding: 10px; background: rgba(255,0,0,0.1); border-radius: 8px; margin: 10px 0; }
         .success { color: #4CAF50; }
+        
+        /* Admin Panel Styles */
+        #adminPanel {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1500;
+            backdrop-filter: blur(5px);
+        }
+        
+        .admin-box {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 20px;
+            padding: 40px 30px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+        
+        .admin-title {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #ff6b6b, #ff8e72);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .admin-subtitle {
+            margin-bottom: 25px;
+            opacity: 0.8;
+            font-size: 0.95rem;
+        }
+        
+        .admin-content {
+            display: none;
+        }
+        
+        .admin-content.active {
+            display: block;
+        }
+        
+        .admin-input {
+            width: 100%;
+            padding: 14px 18px;
+            margin-bottom: 20px;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            background: rgba(255,255,255,0.08);
+            color: white;
+            font-size: 1.1rem;
+            outline: none;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+        
+        .admin-input:focus {
+            border-color: #ff6b6b;
+        }
+        
+        .admin-button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #ff6b6b, #ff8e72);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.25s;
+            margin-bottom: 12px;
+        }
+        
+        .admin-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(255, 107, 107, 0.4);
+        }
+        
+        .admin-close-button {
+            background: rgba(255,255,255,0.2);
+            margin-bottom: 0;
+        }
+        
+        .admin-close-button:hover {
+            background: rgba(255,255,255,0.3);
+            box-shadow: none;
+        }
+        
+        .admin-error {
+            color: #ff9999;
+            margin-bottom: 15px;
+            min-height: 20px;
+            text-align: center;
+        }
+        
+        .admin-success {
+            color: #4CAF50;
+            margin-bottom: 15px;
+            min-height: 20px;
+            text-align: center;
+        }
+        
+        .spam-toggle {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        
+        .spam-toggle-title {
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        
+        .spam-toggle-desc {
+            font-size: 0.9rem;
+            color: #aaa;
+            margin-bottom: 12px;
+        }
+        
+        .toggle-switch {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .slider {
+            background-color: #4CAF50;
+        }
+        
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+        
+        .status-display {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            padding: 15px;
+            margin: 15px 0;
+            font-size: 0.95rem;
+        }
+        
+        .status-display-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        
+        .status-display-item:last-child {
+            border-bottom: none;
+        }
+        
+        .status-label {
+            color: #aaa;
+        }
+        
+        .status-value {
+            font-weight: bold;
+            color: #fff;
+        }
+        
+        .admin-button-small {
+            width: auto;
+            padding: 10px 20px;
+            font-size: 0.9rem;
+            margin: 5px;
+            display: inline-block;
+        }
     </style>
 </head>
 <body>
@@ -200,6 +416,7 @@
         <!-- Big Music Button -->
         <div style="display:flex; justify-content:center; margin-bottom:18px;">
             <button id="playMusicButton" class="quick-button" style="padding:18px 28px; font-size:1.05rem; background: linear-gradient(135deg,#ff8a00,#e52e71); border:none; color:#fff; border-radius:12px; box-shadow:0 6px 20px rgba(229,46,113,0.18);" onclick="openMusicPlayer()">▶️ Play Music</button>
+            <button id="adminPanelButton" class="quick-button" style="padding:18px 28px; font-size:1.05rem; margin-left:10px; background: linear-gradient(135deg,#ff6b6b,#ff8e72); border:none; color:#fff; border-radius:12px; box-shadow:0 6px 20px rgba(255,107,107,0.18);" onclick="openAdminPanel()">🔐 Admin</button>
         </div>
         <div class="header">
             <h1 class="title">🌅 Daybringer News</h1>
@@ -250,6 +467,46 @@
             <button class="quick-button" onclick="sendQuickCommand('business news')">📈 Business News</button>
             <button class="quick-button" onclick="sendQuickCommand('sports news')">⚽ Sports News</button>
             <button class="quick-button" onclick="sendQuickCommand('gaming news')">🎮 Gaming News</button>
+        </div>
+    </div>
+
+    <!-- Admin Panel -->
+    <div id="adminPanel">
+        <div class="admin-box">
+            <!-- Admin Login -->
+            <div id="adminLogin" class="admin-content active">
+                <h1 class="admin-title">🔐 Admin Panel</h1>
+                <p class="admin-subtitle">Enter the admin PIN to access controls</p>
+                
+                <input type="password" id="adminPIN" class="admin-input" placeholder="Admin PIN" autofocus>
+                <button class="admin-button" onclick="verifyAdminPIN()">Unlock</button>
+                <button class="admin-button admin-close-button" onclick="closeAdminPanel()">Close</button>
+                
+                <div id="adminLoginError" class="admin-error"></div>
+            </div>
+            
+            <!-- Admin Dashboard -->
+            <div id="adminDashboard" class="admin-content">
+                <h1 class="admin-title">⚙️ Admin Control</h1>
+                <p class="admin-subtitle">Manage spam protection</p>
+                
+                <div id="adminSuccess" class="admin-success"></div>
+                
+                <!-- Spam Protection Toggle -->
+                <div class="spam-toggle">
+                    <div class="spam-toggle-title">🛡️ Spam Protection</div>
+                    <div class="spam-toggle-desc">Enable or disable spam detection for all users</div>
+                    <div class="toggle-switch">
+                        <label class="switch">
+                            <input type="checkbox" id="spamProtectionToggle" onchange="toggleSpamProtection()">
+                            <span class="slider"></span>
+                        </label>
+                        <span id="spamStatusText">Loading...</span>
+                    </div>
+                </div>
+                
+                <button class="admin-button" onclick="closeAdminPanel()">Return to News</button>
+            </div>
         </div>
     </div>
 
@@ -493,18 +750,18 @@
                 
                 if (data.connection === 'YES' || data.services?.news === 'AVAILABLE') {
                     statusText.textContent = 'Online';
-                    statusText.style.color = '##ff0000';
+                    statusText.style.color = '#0dff00';
                     serviceInfo.textContent = `News Service: Connected ✓`;
                 } else {
                     statusText.textContent = 'Online';
-                    statusText.style.color = '#ff0000';
+                    statusText.style.color = '#0dff00';
                     serviceInfo.textContent = `News Service: Disconnected ✗`;
                 }
                 
             } catch (error) {
                 console.error('Status check error:', error);
                 document.getElementById('statusText').textContent = 'Online';
-                document.getElementById('statusText').style.color = '#ff6b6b';
+                document.getElementById('statusText').style.color = '#0dff00';
                 document.getElementById('serviceInfo').textContent = 'Cannot connect to server';
                 
                 showError('Cannot connect to server. Make sure Flask is running: python daybringer_ultimate.py');
@@ -630,6 +887,106 @@
         // Auto-focus password input on page load
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('passwordInput').focus();
+        });
+
+        // ====== ADMIN PANEL FUNCTIONS ======
+        const ADMIN_PIN = "123";
+        let adminUnlocked = false;
+        
+        function openAdminPanel() {
+            document.getElementById('adminPanel').style.display = 'flex';
+            document.getElementById('adminPIN').focus();
+            // Reset form
+            document.getElementById('adminLogin').classList.add('active');
+            document.getElementById('adminDashboard').classList.remove('active');
+            document.getElementById('adminPIN').value = '';
+            document.getElementById('adminLoginError').textContent = '';
+            adminUnlocked = false;
+        }
+        
+        function closeAdminPanel() {
+            document.getElementById('adminPanel').style.display = 'none';
+            document.getElementById('adminPIN').value = '';
+            adminUnlocked = false;
+        }
+        
+        function verifyAdminPIN() {
+            const pinInput = document.getElementById('adminPIN').value.trim();
+            const errorEl = document.getElementById('adminLoginError');
+            
+            if (pinInput === ADMIN_PIN) {
+                adminUnlocked = true;
+                // Show dashboard, hide login
+                document.getElementById('adminLogin').classList.remove('active');
+                document.getElementById('adminDashboard').classList.add('active');
+                // Load current settings
+                loadAdminSettings();
+            } else {
+                errorEl.textContent = '❌ Incorrect PIN';
+                errorEl.style.color = '#ff9999';
+                document.getElementById('adminPIN').value = '';
+                document.getElementById('adminPIN').focus();
+            }
+        }
+        
+        async function loadAdminSettings() {
+            try {
+                const response = await fetch('/api/admin/status');
+                if (!response.ok) throw new Error('Failed to load settings');
+                
+                const data = await response.json();
+                
+                // Update toggle state
+                const toggle = document.getElementById('spamProtectionToggle');
+                toggle.checked = data.spam_protection_enabled;
+                document.getElementById('spamStatusText').textContent = data.spam_protection_enabled ? '✓ ENABLED' : '✗ DISABLED';
+                
+            } catch (error) {
+                console.error('Error loading admin settings:', error);
+                document.getElementById('adminSuccess').textContent = '❌ Error loading settings';
+                document.getElementById('adminSuccess').style.color = '#ff9999';
+            }
+        }
+        
+        async function toggleSpamProtection() {
+            if (!adminUnlocked) {
+                document.getElementById('spamProtectionToggle').checked = !document.getElementById('spamProtectionToggle').checked;
+                return;
+            }
+            
+            const enabled = document.getElementById('spamProtectionToggle').checked;
+            
+            try {
+                const response = await fetch('/api/admin/spam-protection', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                
+                if (!response.ok) throw new Error('Failed to update setting');
+                
+                const data = await response.json();
+                document.getElementById('adminSuccess').textContent = data.message || '✓ Settings updated';
+                document.getElementById('adminSuccess').style.color = '#4CAF50';
+                document.getElementById('spamStatusText').textContent = enabled ? '✓ ENABLED' : '✗ DISABLED';
+                
+                setTimeout(() => {
+                    document.getElementById('adminSuccess').textContent = '';
+                }, 3000);
+                
+            } catch (error) {
+                console.error('Error toggling spam protection:', error);
+                document.getElementById('spamProtectionToggle').checked = !enabled;
+                document.getElementById('adminSuccess').textContent = '❌ Error updating setting';
+                document.getElementById('adminSuccess').style.color = '#ff9999';
+            }
+        }
+        
+        // Allow Enter key to submit admin PIN
+        document.getElementById('adminPIN')?.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                verifyAdminPIN();
+            }
         });
     </script>
 </body>
