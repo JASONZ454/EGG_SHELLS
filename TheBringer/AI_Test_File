@@ -1,0 +1,287 @@
+# app.py
+from flask import Flask, request, jsonify, render_template
+from flask_cors import CORS
+import requests
+import feedparser
+from datetime import datetime
+import os
+
+app = Flask(__name__)
+CORS(app)
+
+# Your GNews.io API Key
+GNEWS_API_KEY = "7e1b8a7b29984aae8137f5cf63b3a96e"  # Replace with your actual key
+GNEWS_URL = f"https://gnews.io/api/v4/top-headlines?token={GNEWS_API_KEY}&lang=en"
+
+class DaybringerAI:
+    def __init__(self):
+        # Free RSS feeds as fallback
+        self.news_feeds = {
+            "general": "http://feeds.bbci.co.uk/news/rss.xml",
+            "technology": "https://feeds.feedburner.com/TechCrunch/",
+            "business": "https://feeds.feedburner.com/businessinsider",
+            "gaming": "https://www.pcgamer.com/rss/"
+        }
+    
+    def get_news_gnews(self, category="general"):
+        """Get news from GNews.io"""
+        try:
+            # Map categories to GNews parameters
+            category_map = {
+                "general": "general",
+                "technology": "technology",
+                "business": "business",
+                "tech": "technology",
+                "gaming": "technology"  # Gaming falls under tech
+            }
+            
+            params = {
+                "token": GNEWS_API_KEY,
+                "lang": "en",
+                "max": 10
+            }
+            
+            # Add category if specified
+            gnews_category = category_map.get(category, "general")
+            if gnews_category != "general":
+                params["category"] = gnews_category
+            
+            # Make request to GNews
+            response = requests.get(
+                "https://gnews.io/api/v4/top-headlines",
+                params=params,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                articles = data.get("articles", [])
+                
+                return {
+                    "type": "news",
+                    "category": category,
+                    "count": len(articles),
+                    "articles": [
+                        {
+                            "title": article.get("title", "No title"),
+                            "summary": article.get("description", ""),
+                            "link": article.get("url", ""),
+                            "published": article.get("publishedAt", ""),
+                            "source": article.get("source", {}).get("name", "")
+                        }
+                        for article in articles[:7]  # Limit to 7 articles
+                    ]
+                }
+            else:
+                # Fallback to RSS feeds
+                return self.get_news_rss(category)
+                
+        except Exception as e:
+            print(f"GNews error: {e}")
+            # Fallback to RSS
+            return self.get_news_rss(category)
+    
+    def get_news_rss(self, category="general"):
+        """Fallback to RSS feeds"""
+        try:
+            if category not in self.news_feeds:
+                category = "general"
+            
+            feed = feedparser.parse(self.news_feeds[category])
+            articles = []
+            
+            for entry in feed.entries[:7]:
+                articles.append({
+                    "title": entry.get("title", "No title"),
+                    "summary": entry.get("description", ""),
+                    "link": entry.get("link", ""),
+                    "published": entry.get("published", "")[:16],
+                    "source": "RSS Feed"
+                })
+            
+            return {
+                "type": "news",
+                "category": category,
+                "count": len(articles),
+                "articles": articles
+            }
+            
+        except Exception as e:
+            return {
+                "type": "news",
+                "category": category,
+                "count": 0,
+                "articles": [],
+                "error": str(e)
+            }
+    
+    def get_weather(self, location="Tokyo"):
+        """Get weather from wttr.in"""
+        try:
+            url = f"https://wttr.in/{location}?format=j1"
+            response = requests.get(url, timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                current = data.get("current_condition", [{}])[0]
+                weather = data.get("weather", [{}])[0]
+                
+                # Temperature recommendations
+                temp_c = int(current.get("temp_C", 20))
+                conditions = current.get("weatherDesc", [{"value": "Clear"}])[0].get("value", "Clear")
+                
+                recommendations = []
+                if "rain" in conditions.lower():
+                    recommendations.append("☔ Take an umbrella!")
+                elif temp_c > 25:
+                    recommendations.append("🥵 Stay hydrated")
+                elif temp_c < 10:
+                    recommendations.append("🧥 Dress warmly")
+                else:
+                    recommendations.append("✅ Perfect outdoor weather!")
+                
+                if temp_c > 30:
+                    recommendations.append("🌡️ Avoid midday sun")
+                elif temp_c < 5:
+                    recommendations.append("🔥 Consider indoor activities")
+                
+                return {
+                    "type": "weather",
+                    "location": location,
+                    "temperature_c": current.get("temp_C", "N/A"),
+                    "temperature_f": current.get("temp_F", "N/A"),
+                    "conditions": conditions,
+                    "humidity": current.get("humidity", "N/A"),
+                    "wind_speed": current.get("windspeedKmph", "N/A"),
+                    "wind_direction": current.get("winddir16Point", "N/A"),
+                    "forecast": {
+                        "max_temp": weather.get("maxtempC", "N/A"),
+                        "min_temp": weather.get("mintempC", "N/A"),
+                        "sunrise": weather.get("astronomy", [{}])[0].get("sunrise", "N/A"),
+                        "sunset": weather.get("astronomy", [{}])[0].get("sunset", "N/A")
+                    },
+                    "recommendations": recommendations
+                }
+            else:
+                return {
+                    "type": "weather",
+                    "error": f"Could not fetch weather for {location}"
+                }
+                
+        except Exception as e:
+            return {
+                "type": "weather",
+                "error": str(e)
+            }
+    
+    def get_help(self):
+        """Return help information"""
+        return {
+            "type": "help",
+            "commands": [
+                "news - Get general news headlines",
+                "tech news - Get technology news",
+                "business news - Get business updates",
+                "gaming news - Get gaming news",
+                "weather [city] - Get weather for a city",
+                "weather in Tokyo - Get weather for Tokyo",
+                "help - Show this help message"
+            ],
+            "examples": [
+                "news",
+                "tech news",
+                "weather in London",
+                "weather Tokyo",
+                "business news"
+            ]
+        }
+    
+    def process_query(self, query):
+        """Process user query"""
+        query_lower = query.lower().strip()
+        
+        if query_lower == "help":
+            return self.get_help()
+        
+        elif "weather" in query_lower:
+            # Extract location
+            location = "Tokyo"  # default
+            if "in " in query_lower:
+                location = query_lower.split("in ")[1].split()[0]
+            elif "for " in query_lower:
+                location = query_lower.split("for ")[1].split()[0]
+            elif "weather" in query_lower:
+                # Try to extract after "weather"
+                parts = query_lower.replace("weather", "").strip().split()
+                if parts and parts[0] not in ["in", "for", ""]:
+                    location = parts[0]
+            
+            return self.get_weather(location.capitalize())
+        
+        elif "news" in query_lower:
+            category = "general"
+            if "tech" in query_lower:
+                category = "technology"
+            elif "business" in query_lower:
+                category = "business"
+            elif "gaming" in query_lower:
+                category = "gaming"
+            
+            # Use GNews with RSS fallback
+            return self.get_news_gnews(category)
+        
+        else:
+            # Default response
+            return {
+                "type": "text",
+                "data": f"I'm Daybringer AI! I can help you with:\n• Latest news\n• Weather forecasts\n• All 100% FREE!\n\nTry: 'news' or 'weather in London'"
+            }
+
+# Initialize AI
+ai = DaybringerAI()
+
+@app.route('/')
+def index():
+    """Serve the HTML page"""
+    return render_template('index.html')  # We'll create this next
+
+@app.route('/api/chat', methods=['POST'])
+def chat():
+    """Handle chat messages"""
+    try:
+        data = request.json
+        user_message = data.get('message', '').strip()
+        
+        if not user_message:
+            return jsonify({
+                "type": "text",
+                "data": "Please enter a message"
+            })
+        
+        # Process the query
+        response = ai.process_query(user_message)
+        return jsonify(response)
+        
+    except Exception as e:
+        return jsonify({
+            "type": "text",
+            "data": f"Error: {str(e)}"
+        })
+
+@app.route('/status')
+def status():
+    """Check API status"""
+    return jsonify({
+        "status": "online",
+        "services": {
+            "news": "GNews.io + RSS",
+            "weather": "wttr.in"
+        },
+        "free": True
+    })
+
+if __name__ == '__main__':
+    print("🌅 Daybringer AI Server Starting...")
+    print(f"GNews API Key: {'Set' if GNEWS_API_KEY != '7e1b8a7b29984aae8137f5cf63b3a96e' else 'NOT SET - using RSS fallback'}")
+    print("Server running at:https://gnews.io/dashboard0")
+    app.run(debug=True, port=5000)

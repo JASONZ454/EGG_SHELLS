@@ -1,0 +1,488 @@
+# Save this as mac_app_fixed.py
+from flask import Flask, render_template, request, jsonify
+from flask_socketio import SocketIO
+import openai
+import requests
+from datetime import datetime, timedelta
+import os
+from dotenv import load_dotenv
+import subprocess
+import tempfile
+import base64
+import json
+import time
+import sys
+import traceback
+import re
+import html
+from urllib.parse import urlparse
+import pytz
+from timezonefinder import TimezoneFinder
+from geopy.geocoders import Nominatim
+import phonenumbers
+from email_validator import validate_email, EmailNotValidError
+import spacy
+from collections import Counter
+import wikipedia
+import feedparser
+from bs4 import BeautifulSoup
+
+print("=" * 60)
+print("🌅 DAYBRINGER AI FOR MACOS")
+print("=" * 60)
+
+# Load environment variables
+load_dotenv()
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'mac-daybringer-2023')
+socketio = SocketIO(app, cors_allowed_origins="*")
+
+# Check API key immediately
+api_key = os.getenv("OPENAI_API_KEY")
+print(f"API Key loaded: {'YES' if api_key else 'NO'}")
+if api_key:
+    print(f"Key starts with: {api_key[:15]}...")
+else:
+    print("❌ No API key found! Create a .env file with:")
+    print("OPENAI_API_KEY=your_key_here")
+
+class InformationParser:
+    def __init__(self):
+        # Try to load spaCy model for NLP
+        try:
+            self.nlp = spacy.load("en_core_web_sm")
+            self.nlp_enabled = True
+        except:
+            self.nlp_enabled = False
+            print("Note: spaCy model not loaded. Run: python -m spacy download en_core_web_sm")
+        
+        self.geolocator = Nominatim(user_agent="daybringer_ai")
+        self.tf = TimezoneFinder()
+        
+        # Regex patterns for different information types
+        self.patterns = {
+            'email': r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
+            'url': r'https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+[/\w .\-?=%&]*',
+            'phone_us': r'\b\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b',
+            'date': r'\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b',
+            'time': r'\b\d{1,2}:\d{2}\s?(?:AM|PM)?\b',
+            'ip_address': r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b',
+            'hashtag': r'#\w+',
+            'mention': r'@\w+',
+            'currency': r'\$\d+(?:\.\d{2})?|\b\d+(?:\.\d{2})?\s?(?:USD|EUR|GBP|JPY)\b',
+            'credit_card': r'\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'
+        }
+    
+    def parse_all_info(self, text):
+        """Extract all types of information from text"""
+        results = {
+            'entities': [],
+            'dates': [],
+            'times': [],
+            'locations': [],
+            'organizations': [],
+            'people': [],
+            'emails': [],
+            'urls': [],
+            'phones': [],
+            'keywords': [],
+            'summary': '',
+            'sentiment': 'neutral'
+        }
+        
+        # Extract using regex patterns
+        results['emails'] = re.findall(self.patterns['email'], text, re.IGNORECASE)
+        results['urls'] = re.findall(self.patterns['url'], text)
+        results['phones'] = re.findall(self.patterns['phone_us'], text)
+        results['dates'] = re.findall(self.patterns['date'], text)
+        results['times'] = re.findall(self.patterns['time'], text, re.IGNORECASE)
+        
+        # NLP analysis if available
+        if self.nlp_enabled and text.strip():
+            doc = self.nlp(text)
+            
+            for ent in doc.ents:
+                if ent.label_ == 'PERSON':
+                    results['people'].append(ent.text)
+                elif ent.label_ == 'GPE' or ent.label_ == 'LOC':
+                    results['locations'].append(ent.text)
+                elif ent.label_ == 'ORG':
+                    results['organizations'].append(ent.text)
+                elif ent.label_ == 'DATE':
+                    results['dates'].append(ent.text)
+                elif ent.label_ == 'TIME':
+                    results['times'].append(ent.text)
+            
+            # Extract keywords (nouns and proper nouns)
+            keywords = [token.text.lower() for token in doc 
+                       if not token.is_stop and not token.is_punct and token.pos_ in ['NOUN', 'PROPN']]
+            results['keywords'] = list(set(keywords))
+            
+            # Basic sentiment analysis
+            positive_words = ['good', 'great', 'excellent', 'happy', 'positive', 'wonderful']
+            negative_words = ['bad', 'poor', 'terrible', 'sad', 'negative', 'awful']
+            
+            pos_count = sum(1 for word in text.lower().split() if word in positive_words)
+            neg_count = sum(1 for word in text.lower().split() if word in negative_words)
+            
+            if pos_count > neg_count:
+                results['sentiment'] = 'positive'
+            elif neg_count > pos_count:
+                results['sentiment'] = 'negative'
+        
+        # Extract entities using regex patterns
+        results['entities'] = self.extract_entities(text)
+        
+        return results
+    
+    def extract_entities(self, text):
+        """Extract various entities from text"""
+        entities = []
+        
+        # Extract hashtags and mentions
+        entities.extend({'type': 'hashtag', 'value': tag} 
+                       for tag in re.findall(self.patterns['hashtag'], text))
+        entities.extend({'type': 'mention', 'value': mention} 
+                       for mention in re.findall(self.patterns['mention'], text))
+        entities.extend({'type': 'currency', 'value': currency} 
+                       for currency in re.findall(self.patterns['currency'], text))
+        
+        return entities
+    
+    def validate_email(self, email):
+        """Validate email address"""
+        try:
+            valid = validate_email(email)
+            return {
+                'valid': True,
+                'normalized': valid.email,
+                'domain': valid.domain
+            }
+        except EmailNotValidError as e:
+            return {'valid': False, 'error': str(e)}
+    
+    def parse_phone_number(self, phone, country='US'):
+        """Parse and validate phone number"""
+        try:
+            parsed = phonenumbers.parse(phone, country)
+            return {
+                'valid': phonenumbers.is_valid_number(parsed),
+                'formatted': phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.INTERNATIONAL),
+                'country': phonenumbers.region_code_for_number(parsed),
+                'type': phonenumbers.number_type(parsed)
+            }
+        except:
+            return {'valid': False}
+    
+    def extract_url_info(self, url):
+        """Extract information from URL"""
+        try:
+            parsed = urlparse(url)
+            return {
+                'scheme': parsed.scheme,
+                'netloc': parsed.netloc,
+                'path': parsed.path,
+                'params': parsed.params,
+                'query': parsed.query,
+                'fragment': parsed.fragment,
+                'domain': parsed.netloc.split(':')[0]
+            }
+        except:
+            return {}
+    
+    def analyze_text_complexity(self, text):
+        """Analyze text complexity"""
+        sentences = re.split(r'[.!?]+', text)
+        words = re.findall(r'\b\w+\b', text.lower())
+        
+        unique_words = set(words)
+        avg_word_len = sum(len(word) for word in words) / len(words) if words else 0
+        avg_sentence_len = len(words) / len(sentences) if sentences else 0
+        
+        return {
+            'word_count': len(words),
+            'unique_words': len(unique_words),
+            'sentence_count': len(sentences),
+            'avg_word_length': round(avg_word_len, 2),
+            'avg_sentence_length': round(avg_sentence_len, 2),
+            'readability_score': self.calculate_flesch_reading_ease(text)
+        }
+    
+    def calculate_flesch_reading_ease(self, text):
+        """Calculate Flesch Reading Ease score"""
+        sentences = re.split(r'[.!?]+', text)
+        words = re.findall(r'\b\w+\b', text)
+        syllables = sum(self.count_syllables(word) for word in words)
+        
+        if not sentences or not words:
+            return 0
+        
+        sentence_count = len(sentences)
+        word_count = len(words)
+        
+        if sentence_count == 0 or word_count == 0:
+            return 0
+        
+        return 206.835 - 1.015 * (word_count / sentence_count) - 84.6 * (syllables / word_count)
+    
+    def count_syllables(self, word):
+        """Count syllables in a word"""
+        word = word.lower()
+        count = 0
+        vowels = "aeiouy"
+        
+        if word[0] in vowels:
+            count += 1
+        
+        for i in range(1, len(word)):
+            if word[i] in vowels and word[i-1] not in vowels:
+                count += 1
+        
+        if word.endswith("e"):
+            count -= 1
+        
+        return max(1, count)
+    
+    def get_wikipedia_summary(self, query, sentences=3):
+        """Get Wikipedia summary for a query"""
+        try:
+            return wikipedia.summary(query, sentences=sentences)
+        except:
+            return None
+    
+    def parse_rss_feed(self, feed_url):
+        """Parse RSS/Atom feed"""
+        try:
+            feed = feedparser.parse(feed_url)
+            return {
+                'title': feed.feed.get('title', ''),
+                'entries': [
+                    {
+                        'title': entry.get('title', ''),
+                        'link': entry.get('link', ''),
+                        'published': entry.get('published', ''),
+                        'summary': entry.get('summary', '')
+                    }
+                    for entry in feed.entries[:5]
+                ]
+            }
+        except:
+            return None
+    
+    def extract_from_html(self, html_content):
+        """Extract text from HTML content"""
+        soup = BeautifulSoup(html_content, 'html.parser')
+        
+        # Remove script and style elements
+        for script in soup(["script", "style"]):
+            script.decompose()
+        
+        return {
+            'title': soup.title.string if soup.title else '',
+            'text': soup.get_text(),
+            'links': [a.get('href') for a in soup.find_all('a', href=True)],
+            'images': [img.get('src') for img in soup.find_all('img', src=True)]
+        }
+
+class MacDaybringerAI:
+    def __init__(self):
+        self.openai_api_key = os.getenv("OPENAI_API_KEY")
+        self.parser = InformationParser()
+        
+        if self.openai_api_key and self.openai_api_key != "your_openai_api_key":
+            openai.api_key = self.openai_api_key
+            self.openai_enabled = True
+        else:
+            self.openai_enabled = False
+        
+        self.voice_settings = {
+            1: {"name": "Alex", "rate": 180, "description": "Male (US)"},
+            2: {"name": "Samantha", "rate": 170, "description": "Female (US)"},
+            3: {"name": "Victoria", "rate": 175, "description": "Female (US)"},
+            4: {"name": "Daniel", "rate": 185, "description": "Male (UK)"}
+        }
+        
+        self.current_voice = 1
+        self.cache = {}
+    
+    def get_chatgpt_response(self, prompt):
+        if not self.openai_enabled:
+            return "Please add your OpenAI API key to the .env file!"
+        
+        try:
+            response = openai.ChatCompletion.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are Daybringer AI, an intelligent assistant with information parsing capabilities."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=200
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            return f"Error: {str(e)}"
+    
+    def process_query(self, query):
+        """Process user query with information parsing"""
+        
+        # First, parse the query for information
+        parsed_info = self.parser.parse_all_info(query)
+        
+        # Check for specific information parsing commands
+        if any(word in query.lower() for word in ['parse', 'analyze', 'extract', 'information']):
+            analysis = self.parser.analyze_text_complexity(query)
+            
+            response = f"**Information Analysis Results:**\n"
+            response += f"📊 Text Complexity:\n"
+            response += f"   • Word Count: {analysis['word_count']}\n"
+            response += f"   • Unique Words: {analysis['unique_words']}\n"
+            response += f"   • Readability Score: {analysis['readability_score']:.1f}\n\n"
+            
+            if parsed_info['emails']:
+                response += f"📧 Emails Found: {', '.join(parsed_info['emails'])}\n"
+            if parsed_info['urls']:
+                response += f"🔗 URLs Found: {', '.join(parsed_info['urls'])}\n"
+            if parsed_info['phones']:
+                response += f"📞 Phone Numbers: {', '.join(parsed_info['phones'])}\n"
+            if parsed_info['dates']:
+                response += f"📅 Dates: {', '.join(parsed_info['dates'])}\n"
+            if parsed_info['keywords']:
+                response += f"🔑 Key Topics: {', '.join(parsed_info['keywords'][:5])}\n"
+            
+            return response
+        
+        # Check for validation requests
+        elif 'validate' in query.lower() or 'check' in query.lower():
+            if parsed_info['emails']:
+                email = parsed_info['emails'][0]
+                validation = self.parser.validate_email(email)
+                if validation['valid']:
+                    return f"✅ Email '{email}' is valid. Domain: {validation.get('domain', 'Unknown')}"
+                else:
+                    return f"❌ Email '{email}' is invalid: {validation.get('error', 'Unknown error')}"
+            
+            elif parsed_info['phones']:
+                phone = parsed_info['phones'][0]
+                validation = self.parser.parse_phone_number(phone)
+                if validation['valid']:
+                    return f"✅ Phone '{phone}' is valid. Format: {validation.get('formatted', 'Unknown')}"
+                else:
+                    return f"❌ Phone '{phone}' appears invalid"
+        
+        # Check for URL analysis
+        elif 'url' in query.lower() and parsed_info['urls']:
+            url = parsed_info['urls'][0]
+            url_info = self.parser.extract_url_info(url)
+            return f"🔗 URL Analysis:\nDomain: {url_info.get('domain', 'Unknown')}\nPath: {url_info.get('path', 'None')}"
+        
+        # Check for sentiment analysis request
+        elif 'sentiment' in query.lower():
+            sentiment = parsed_info['sentiment']
+            return f"Sentiment Analysis: This text appears to be **{sentiment.upper()}**"
+        
+        # Default: Use ChatGPT with parsed context
+        else:
+            # Add parsed information to prompt for context
+            enhanced_prompt = f"Query: {query}\n"
+            if parsed_info['keywords']:
+                enhanced_prompt += f"Detected topics: {', '.join(parsed_info['keywords'])}\n"
+            if parsed_info['locations']:
+                enhanced_prompt += f"Locations mentioned: {', '.join(parsed_info['locations'])}\n"
+            
+            return self.get_chatgpt_response(enhanced_prompt)
+
+ai = MacDaybringerAI()
+
+@app.route('/')
+def index():
+    return "Daybringer AI is running! Go to /chat"
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    try:
+        data = request.json
+        user_message = data.get('message', '').strip()
+        
+        if not user_message:
+            return jsonify({'response': 'Enter a message'})
+        
+        response = ai.process_query(user_message)
+        
+        # Also parse the information from the query for detailed analysis
+        parsed_info = ai.parser.parse_all_info(user_message)
+        
+        return jsonify({
+            'response': response,
+            'parsed_info': parsed_info,
+            'success': True
+        })
+        
+    except Exception as e:
+        return jsonify({'response': f'Error: {e}', 'success': False})
+
+@app.route('/parse', methods=['POST'])
+def parse_info():
+    """Endpoint specifically for information parsing"""
+    try:
+        data = request.json
+        text = data.get('text', '').strip()
+        
+        if not text:
+            return jsonify({'error': 'No text provided'})
+        
+        # Get detailed parsing results
+        parsed_info = ai.parser.parse_all_info(text)
+        text_analysis = ai.parser.analyze_text_complexity(text)
+        
+        # Validate any found emails
+        validated_emails = []
+        for email in parsed_info['emails']:
+            validated_emails.append({
+                'email': email,
+                'validation': ai.parser.validate_email(email)
+            })
+        
+        # Parse any found phone numbers
+        parsed_phones = []
+        for phone in parsed_info['phones']:
+            parsed_phones.append({
+                'phone': phone,
+                'parsed': ai.parser.parse_phone_number(phone)
+            })
+        
+        return jsonify({
+            'parsed_info': parsed_info,
+            'text_analysis': text_analysis,
+            'validated_emails': validated_emails,
+            'parsed_phones': parsed_phones,
+            'success': True
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e), 'success': False})
+
+@app.route('/status')
+def status():
+    return jsonify({
+        'openai_enabled': ai.openai_enabled,
+        'api_key_set': bool(os.getenv("OPENAI_API_KEY")),
+        'nlp_enabled': ai.parser.nlp_enabled,
+        'parser_ready': True
+    })
+
+if __name__ == '__main__':
+    print("\nStarting server at: http://localhost:5000")
+    print("Information Parser Features:")
+    print("  ✓ Email extraction & validation")
+    print("  ✓ Phone number parsing")
+    print("  ✓ URL analysis")
+    print("  ✓ Named entity recognition")
+    print("  ✓ Sentiment analysis")
+    print("  ✓ Text complexity analysis")
+    print("\nAPI Endpoints:")
+    print("  POST /chat - Chat with AI")
+    print("  POST /parse - Detailed information parsing")
+    print("  GET /status - System status")
+    print("\nPress Ctrl+C to stop\n")
+    socketio.run(app, debug=True, port=5000, host='0.0.0.0')
